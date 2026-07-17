@@ -72,6 +72,22 @@ function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+// Closed-world coverage, derived from the command the suite actually runs rather
+// than from a second hand-maintained list: every runner `npm test` invokes must
+// carry exactly one planted defect. An emptied or trimmed table cannot report
+// success, and a runner added to `npm test` without a defect fails this check.
+const testScript = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).scripts.test;
+const invokedRunners = Array.from(
+  testScript.matchAll(/node\s+(scripts\/test-[A-Za-z0-9-]+\.js)/g),
+  (match) => match[1]
+);
+assert.ok(invokedRunners.length > 0, 'npm test must invoke at least one regression runner');
+assert.deepEqual(
+  MUTATIONS.map((mutation) => mutation.runner).sort(),
+  [...invokedRunners].sort(),
+  'every runner invoked by npm test must have exactly one planted defect proving that it executes and gates'
+);
+
 const checkout = fs.mkdtempSync(path.join(os.tmpdir(), 'pomo-gate-mutations-'));
 process.on('exit', () => {
   fs.rmSync(checkout, { recursive: true, force: true });

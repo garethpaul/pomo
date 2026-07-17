@@ -267,6 +267,7 @@ assert.ok(gateMutations.includes('clean-tree control failed'), 'gate mutation te
 assert.ok(gateMutations.includes('restored-tree control failed'), 'gate mutation test must prove mutations leave no residue');
 assert.ok(gateMutations.includes('the suite does not gate'), 'gate mutation test must fail closed when npm test accepts a planted defect');
 assert.ok(gateMutations.includes('never reported it'), 'gate mutation test must attribute each rejection to the runner that owns the defect');
+assert.ok(gateMutations.includes('every runner invoked by npm test must have exactly one planted defect'), 'gate mutation test must derive its runner coverage from the npm test command itself');
 assert.ok(gateMutations.includes(':\\\\d+:\\\\d+'), 'gate mutation attribution must require a real stack frame, not npm\'s command echo');
 for (const runner of ['scripts/test-timer.js', 'scripts/test-notification.js', 'scripts/test-main-process.js', 'scripts/test-app-wiring.js', 'scripts/test-electron-app.js', 'scripts/test-preload-api.js']) {
   assert.ok(gateMutations.includes(runner), `gate mutation test must plant a defect reported by ${runner}`);
