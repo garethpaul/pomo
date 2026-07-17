@@ -126,6 +126,7 @@ function rendererAssetReferences(markup) {
   'scripts/test-electron-app.js',
   'scripts/test-main-process.js',
   'scripts/test-preload-api.js',
+  'scripts/test-gate-mutations.js',
   'scripts/smoke-electron.js',
   'VISION.md'
 ].forEach(assertFile);
@@ -197,20 +198,26 @@ assert.deepEqual(pkg.devDependencies, { electron: '42.4.0' });
 assert.equal(pkg.dependencies, undefined);
 assert.deepEqual(pkg.files, ['audio', 'css', 'fonts', 'index.html', 'index.js', 'js', 'preload.js', 'res/*.png']);
 assert.equal(read('.nvmrc').trim(), '22');
-assert.ok(pkg.scripts.lint.includes('node --check js/main-process.js'));
-assert.ok(pkg.scripts.lint.includes('node --check js/electron-app.js'));
-assert.ok(pkg.scripts.lint.includes('node --check preload.js'));
-assert.ok(pkg.scripts.lint.includes('node --check scripts/smoke-electron.js'));
-assert.ok(pkg.scripts.lint.includes('node --check scripts/test-main-process.js'));
-assert.ok(pkg.scripts.lint.includes('node --check scripts/test-app-wiring.js'));
-assert.ok(pkg.scripts.lint.includes('node --check scripts/test-electron-app.js'));
-assert.ok(pkg.scripts.lint.includes('node --check scripts/test-preload-api.js'));
-assert.ok(pkg.scripts.test.includes('node scripts/test-main-process.js'));
-assert.ok(pkg.scripts.test.includes('node scripts/test-app-wiring.js'));
-assert.ok(pkg.scripts.test.includes('node scripts/test-electron-app.js'));
-assert.ok(pkg.scripts.test.includes('node scripts/test-preload-api.js'));
-assert.ok(pkg.scripts.lint.includes('node --check scripts/check-local-contracts.js'));
-assert.ok(pkg.scripts.verify.includes('npm run build'));
+// Pin the executed command exactly. Substring pins on these three scripts were
+// satisfied by any superset, so the gate accepted a `verify` that dropped
+// `npm test` outright and a `test` that chained its runners with `;` (which exits
+// with only the last runner's status). npm runs these strings verbatim, so
+// closed-world equality is a pin on what actually executes.
+assert.equal(
+  pkg.scripts.lint,
+  'node --check index.js && node --check preload.js && node --check js/electron-app.js && node --check js/main-process.js && node --check js/notification.js && node --check js/timer.js && node --check js/app.js && node --check scripts/smoke-electron.js && node --check scripts/test-timer.js && node --check scripts/test-notification.js && node --check scripts/test-main-process.js && node --check scripts/test-app-wiring.js && node --check scripts/test-electron-app.js && node --check scripts/test-preload-api.js && node --check scripts/check-local-contracts.js && node --check scripts/test-gate-mutations.js',
+  'lint must static-check every shipped script and gate script'
+);
+assert.equal(
+  pkg.scripts.test,
+  'node scripts/test-timer.js && node scripts/test-notification.js && node scripts/test-main-process.js && node scripts/test-app-wiring.js && node scripts/test-electron-app.js && node scripts/test-preload-api.js',
+  'test must run every regression runner and fail on the first failure'
+);
+assert.equal(
+  pkg.scripts.verify,
+  'npm run lint && npm test && npm run build',
+  'verify must run lint, the test suite, and the contract build, and fail on the first failure'
+);
 
 const lock = JSON.parse(read('package-lock.json'));
 assert.equal(lock.lockfileVersion, 3);
@@ -245,7 +252,8 @@ assert.ok(/^lint:\n\tcd "\$\$REPO_ROOT" && npm run lint$/m.test(makefile), 'Make
 assert.ok(/^test:\n\tcd "\$\$REPO_ROOT" && npm test$/m.test(makefile), 'Makefile must root npm test without shell interpolation');
 assert.ok(/^build:\n\tcd "\$\$REPO_ROOT" && npm run build$/m.test(makefile), 'Makefile must root npm build without shell interpolation');
 assert.ok(/^root-test:\n\tcd "\$\$REPO_ROOT" && scripts\/test-makefile-root\.sh$/m.test(makefile), 'Makefile must expose the root regression gate');
-assert.ok(/^verify: root-test\n\tcd "\$\$REPO_ROOT" && npm run verify$/m.test(makefile), 'Makefile must root npm verify without shell interpolation');
+assert.ok(/^gate-test:\n\tcd "\$\$REPO_ROOT" && node scripts\/test-gate-mutations\.js$/m.test(makefile), 'Makefile must expose the gate mutation regression');
+assert.ok(/^verify: root-test gate-test\n\tcd "\$\$REPO_ROOT" && npm run verify$/m.test(makefile), 'Makefile must run the root and gate mutation regressions outside npm run verify');
 
 const rootTest = read('scripts/test-makefile-root.sh');
 assert.ok(rootTest.includes('Pomo'), 'Makefile root test must use a sensitive checkout name');
@@ -253,6 +261,16 @@ assert.ok(rootTest.includes('touch pwned') && rootTest.includes('shell-active ch
 assert.ok(rootTest.includes('MAKEFILE_LIST must not be overridden'), 'Makefile root test must require the fail-closed diagnostic');
 assert.ok(rootTest.includes('MAKEFILES must not be set'), 'Makefile root test must reject preloaded makefiles');
 assert.ok(rootTest.includes('caller-controlled SHELL executed'), 'Makefile root test must detect shell poisoning');
+
+const gateMutations = read('scripts/test-gate-mutations.js');
+assert.ok(gateMutations.includes('clean-tree control failed'), 'gate mutation test must prove the clean tree passes before crediting any rejection');
+assert.ok(gateMutations.includes('restored-tree control failed'), 'gate mutation test must prove mutations leave no residue');
+assert.ok(gateMutations.includes('the suite does not gate'), 'gate mutation test must fail closed when npm test accepts a planted defect');
+assert.ok(gateMutations.includes('never reported it'), 'gate mutation test must attribute each rejection to the runner that owns the defect');
+assert.ok(gateMutations.includes(':\\\\d+:\\\\d+'), 'gate mutation attribution must require a real stack frame, not npm\'s command echo');
+for (const runner of ['scripts/test-timer.js', 'scripts/test-notification.js', 'scripts/test-main-process.js', 'scripts/test-app-wiring.js', 'scripts/test-electron-app.js', 'scripts/test-preload-api.js']) {
+  assert.ok(gateMutations.includes(runner), `gate mutation test must plant a defect reported by ${runner}`);
+}
 
 const rootPlan = read('docs/plans/2026-06-21-safe-make-root.md');
 assert.ok(rootPlan.includes('Status: Completed'), 'safe Make root plan must remain completed');
