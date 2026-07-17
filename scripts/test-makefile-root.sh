@@ -35,7 +35,7 @@ assert_plan() {
   fi
 }
 
-for target in build check lint root-test test verify; do
+for target in build check gate-test lint root-test test verify; do
   output=$(make --no-print-directory --dry-run --file "$CHECKOUT/Makefile" "$target" 2>&1)
   assert_plan default "$target" "$output"
   output=$(make --no-print-directory --dry-run --file "$CHECKOUT/Makefile" "REPO_ROOT=$ATTACKER_ROOT" "$target" 2>&1)

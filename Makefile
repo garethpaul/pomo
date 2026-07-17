@@ -1,4 +1,4 @@
-.PHONY: check lint test build root-test verify
+.PHONY: check lint test build root-test gate-test verify
 
 override SHELL := /bin/sh
 override .SHELLFLAGS := -c
@@ -26,5 +26,8 @@ build:
 root-test:
 	cd "$$REPO_ROOT" && scripts/test-makefile-root.sh
 
-verify: root-test
+gate-test:
+	cd "$$REPO_ROOT" && node scripts/test-gate-mutations.js
+
+verify: root-test gate-test
 	cd "$$REPO_ROOT" && npm run verify
