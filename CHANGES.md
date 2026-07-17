@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-07-17T00:00:00-07:00 — Gate observes its suite gating
+
+- Finding: the contract checks proved test assertions were present but nothing
+  observed them executing and gating. `verify` was pinned only by
+  `.includes('npm run build')`, and `test` only by per-runner substrings, so a
+  weakened `js/timer.js` duration guard shipped at exit 0 three ways: `verify`
+  reduced to `npm run build`, the runners chained with `;` instead of `&&`, and
+  `test-timer.js`'s `assert` binding replaced with all pinned literals and
+  `package.json` byte-identical.
+- Fix: added `scripts/test-gate-mutations.js`, run from the Makefile as a
+  prerequisite of `verify` and therefore outside `npm run verify`. It plants one
+  real defect per test runner in an isolated copy, requires `npm test` to reject
+  each from the runner that owns it via a real stack frame, asserts the clean
+  copy passes before and after, and derives its runner coverage from the
+  `npm test` command so an emptied table fails closed. The substring pins on
+  `lint`, `test`, and `verify` became closed-world exact equality.
+- Validation: `make check` passed clean under Node 22.22.0; every neuter above
+  was rejected with a specific diagnostic; removing the gate script, its
+  Makefile target, or any single mutation failed closed. No Electron runtime,
+  renderer, asset, or lockfile change.
+
 ## 2026-06-26T13:33:39-07:00 — No-change maintenance audit
 
 - Cycle: inspected all open public work, issues, Dependabot, code-scanning and
